@@ -124,7 +124,7 @@ async function run() {
 
         app.post('/users', async (req, res) => {
             const user = req.body;
-            user.role = user.role || 'donor'; // donor by default
+            user.role = user.role || 'donor'; 
             user.createdAt = new Date();
 
             const email = user.email;
@@ -170,18 +170,16 @@ async function run() {
                 ];
             }
 
-            const cursor = userCollection
-                .find(query)
-                .sort({ createdAt: -1 });
+            const cursor = userCollection.find(query).sort({ createdAt: -1 });
 
             const result = await cursor.toArray();
             res.send(result);
         });
 
 
-        app.get('/users/:id', async (req, res) => {
+        // app.get('/users/:id', async (req, res) => {
 
-        })
+        // })
 
         app.get('/users/:email/role', async (req, res) => {
             const email = req.params.email;
