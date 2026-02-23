@@ -106,6 +106,17 @@ async function run() {
             next();
         }
 
+        const verifyVolunteerOrAdmin = async (req, res, next) => {
+            const email = req.decoded_email;
+            const user = await userCollection.findOne({ email });
+
+            if (!user || (user.role !== 'admin' && user.role !== 'volunteer')) {
+                return res.status(403).send({ message: 'forbidden access' });
+            }
+            next();
+        };
+
+
 
 
         const logtracking = async (trackingId, status) => {
@@ -124,7 +135,7 @@ async function run() {
 
         app.post('/users', async (req, res) => {
             const user = req.body;
-            user.role = user.role || 'donor'; 
+            user.role = user.role || 'donor';
             user.createdAt = new Date();
 
             const email = user.email;
@@ -181,12 +192,17 @@ async function run() {
 
         // })
 
-        app.get('/users/:email/role', async (req, res) => {
+        app.get('/users/:email/role', verifyFBToken, async (req, res) => {
             const email = req.params.email;
-            const query = { email }
-            const user = await userCollection.findOne(query);
-            res.send({ role: user?.role || 'user' })
-        })
+
+            if (email !== req.decoded_email) {
+                return res.status(403).json({ message: 'forbidden' });
+            }
+
+            const user = await userCollection.findOne({ email });
+
+            res.json({ role: user?.role || 'donor' });
+        });
 
         app.patch('/users/:id/role', verifyFBToken, verifyAdmin, async (req, res) => {
             const id = req.params.id;
@@ -772,6 +788,27 @@ async function run() {
             res.send(result);
         });
 
+        app.get(
+            '/donation-requests/all',
+            verifyFBToken,
+            verifyVolunteerOrAdmin,
+            async (req, res) => {
+                const user = await userCollection.findOne({ email: req.decoded_email });
+
+                const query = {};
+                if (user.role === 'volunteer') {
+                    query.status = 'approved';
+                }
+
+                const result = await donationRequestsCollection
+                    .find(query)
+                    .sort({ createdAt: -1 })
+                    .toArray();
+
+                res.send(result);
+            }
+        );
+
         app.post('/donation-requests', verifyFBToken, async (req, res) => {
             const donation = req.body;
 
@@ -800,27 +837,61 @@ async function run() {
         });
 
         // Update donation request status (Admin)
-        app.patch('/donation-requests/:id/status', verifyFBToken, verifyAdmin, async (req, res) => {
-            const id = req.params.id;
-            const { status } = req.body; // approved | rejected | completed
+        // app.patch('/donation-requests/:id/status', verifyFBToken, verifyAdmin, async (req, res) => {
+        //     const id = req.params.id;
+        //     const { status } = req.body; // approved | rejected | completed
 
-            const validStatuses = ['approved', 'rejected', 'completed'];
-            if (!validStatuses.includes(status)) {
-                return res.status(400).send({ message: 'Invalid status' });
-            }
+        //     const validStatuses = ['approved', 'rejected', 'completed'];
+        //     if (!validStatuses.includes(status)) {
+        //         return res.status(400).send({ message: 'Invalid status' });
+        //     }
 
-            const result = await donationRequestsCollection.updateOne(
-                { _id: new ObjectId(id) },
-                {
-                    $set: {
-                        status,
-                        updatedAt: new Date()
+        //     const result = await donationRequestsCollection.updateOne(
+        //         { _id: new ObjectId(id) },
+        //         {
+        //             $set: {
+        //                 status,
+        //                 updatedAt: new Date()
+        //             }
+        //         }
+        //     );
+
+        //     res.send(result);
+        // });
+
+
+        app.patch(
+            '/donation-requests/:id/status',
+            verifyFBToken,
+            verifyVolunteerOrAdmin,
+            async (req, res) => {
+                const { status } = req.body;
+                const user = await userCollection.findOne({ email: req.decoded_email });
+
+                const donation = await donationRequestsCollection.findOne({
+                    _id: new ObjectId(req.params.id)
+                });
+
+                if (!donation) {
+                    return res.status(404).send({ message: 'Request not found' });
+                }
+                if (user.role === 'volunteer') {
+                    if (donation.status !== 'approved' || status !== 'completed') {
+                        return res.status(403).send({
+                            message: 'Volunteer can only complete approved requests'
+                        });
                     }
                 }
-            );
 
-            res.send(result);
-        });
+                await donationRequestsCollection.updateOne(
+                    { _id: donation._id },
+                    { $set: { status, updatedAt: new Date() } }
+                );
+
+                res.send({ success: true });
+            }
+        );
+
 
         app.get('/donation-requests/volunteer', verifyFBToken, async (req, res) => {
             const email = req.decoded_email;
@@ -948,6 +1019,18 @@ async function run() {
             }
 
             res.send({ success: true });
+        });
+
+        app.get('/users/profile', verifyFBToken, async (req, res) => {
+            const email = req.decoded_email;
+
+            const user = await userCollection.findOne({ email });
+
+            if (!user) {
+                return res.status(404).send({ message: 'User not found' });
+            }
+
+            res.send(user);
         });
 
 
