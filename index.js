@@ -1091,6 +1091,61 @@ async function run() {
 
 
 
+        // Search Donors API
+
+        // Search Donors API - FIXED VERSION
+        // Diagnostic endpoint to check donors in database
+        app.get('/donors/debug', async (req, res) => {
+            try {
+                const allDonors = await userCollection.find({ role: 'donor' }).limit(5).toArray();
+                const totalDonors = await userCollection.countDocuments({ role: 'donor' });
+                
+                res.json({
+                    totalDonors,
+                    sampleDonors: allDonors,
+                    sampleFields: allDonors[0] ? Object.keys(allDonors[0]) : []
+                });
+            } catch (error) {
+                res.status(500).json({ error: error.message });
+            }
+        });
+
+        app.get('/search-donors', async (req, res) => {
+            try {
+                const { bloodGroup, region, district } = req.query;
+
+                // Build filter object
+                const filter = { role: 'donor' };
+
+                if (bloodGroup && bloodGroup.trim() !== '') {
+                    filter.bloodGroup = bloodGroup;
+                }
+
+                // Handle both 'region' and 'upazila' field names (database uses 'upazila', frontend sends 'region')
+                if (region && region.trim() !== '') {
+                    filter.$or = [
+                        { region: region },
+                        { upazila: region }
+                    ];
+                }
+
+                if (district && district.trim() !== '') {
+                    filter.district = district;
+                }
+
+                console.log('Search filter:', JSON.stringify(filter, null, 2));
+
+                const donors = await userCollection.find(filter).toArray();
+
+                console.log(`Found ${donors.length} donors matching criteria`);
+
+                res.status(200).json(donors);
+            } catch (error) {
+                console.error('Error searching donors:', error);
+                res.status(500).json({ message: 'Error searching donors', error: error.message });
+            }
+        });
+
         // tracking related api
 
 
