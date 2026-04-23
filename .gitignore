@@ -1,3 +1,5 @@
 node_modules
 .env
 .vercel
+blood-firebase-adminsdk.json
+*.json.backup
